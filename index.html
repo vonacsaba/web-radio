@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Web Radio Player</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --card: #1d212b;
+      --text: #eef1f6;
+      --muted: #9aa3b2;
+      --border: rgba(255, 255, 255, 0.12);
+      --accent: #7cc4ff;
+      --fav: #ffd24c;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 0 16px calc(24px + env(safe-area-inset-bottom));
+    }
+
+    .app {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    /* Görgetéskor a tetején maradó fejléc (kereső + lejátszó vezérlők) */
+    .sticky-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--bg);
+      padding-top: calc(12px + env(safe-area-inset-top));
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      margin-bottom: 12px;
+    }
+
+    .topbar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex: 1 1 220px;
+      min-width: 0;
+    }
+
+    #search {
+      width: 100%;
+      height: 38px;
+      padding: 0 36px 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    #search:focus {
+      border-color: var(--accent);
+    }
+
+    #clearSearch {
+      position: absolute;
+      right: 6px;
+    }
+
+    #clearSearch[hidden] {
+      display: none;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-btn--sm {
+      width: 24px;
+      height: 24px;
+      border: none;
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .icon-btn--primary {
+      background: rgba(124, 196, 255, 0.16);
+      color: var(--accent);
+    }
+
+    .icon-btn[aria-pressed="true"] {
+      background: rgba(255, 210, 76, 0.18);
+      border-color: rgba(255, 210, 76, 0.6);
+      color: var(--fav);
+    }
+
+    .icon-btn svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+
+    .icon-btn--sm svg {
+      width: 13px;
+      height: 13px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-group {
+      display: inline-flex;
+      align-items: center;
+      height: 42px;
+      border-radius: 999px;
+      border: 1px solid rgba(124, 196, 255, 0.35);
+      background: rgba(255, 255, 255, 0.05);
+      overflow: hidden;
+    }
+
+    .btn-group .icon-btn {
+      width: 44px;
+      height: 100%;
+      border-radius: 0;
+      border: none;
+    }
+
+    .btn-group .icon-btn + .icon-btn {
+      border-left: 1px solid var(--border);
+    }
+
+    @keyframes spinOnce {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .spinning svg {
+      animation: spinOnce 0.55s ease;
+    }
+
+    .player-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .now-playing {
+      min-width: 0;
+      flex: 1 1 200px;
+    }
+
+    .now-title {
+      font-weight: 600;
+      font-size: 1rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .now-meta {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 2px;
+    }
+
+    .list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .station {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .station.active {
+      border-color: var(--accent);
+      background: rgba(124, 196, 255, 0.08);
+    }
+
+    .station-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .station-name {
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .station-tag {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="sticky-header">
+      <div class="topbar">
+        <div class="search-wrap">
+          <input id="search" type="text" placeholder="Állomás, műfaj, formátum vagy kbps..." autocomplete="off" />
+          <button id="clearSearch" class="icon-btn icon-btn--sm" type="button" aria-label="Keresés törlése" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <button id="favFilterBtn" class="icon-btn" type="button" aria-label="Csak kedvencek" aria-pressed="false" title="Csak kedvencek">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9L12 3.5z" />
+          </svg>
+        </button>
+
+        <label class="icon-btn" for="m3uInput" title="M3U / M3U8 lista betöltése" aria-label="M3U lista betöltése">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />
+          </svg>
+        </label>
+        <input id="m3uInput" type="file" accept=".m3u,.m3u8,text/plain" hidden />
+      </div>
+
+      <div class="player-bar">
+        <div class="now-playing">
+          <div id="nowTitle" class="now-title">Válassz állomást</div>
+          <div id="nowMeta" class="now-meta">Készenlétben</div>
+        </div>
+
+        <div class="controls">
+          <button id="prevBtn" class="icon-btn" type="button" aria-label="Előző állomás" title="Előző">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6v12M18 6l-9 6 9 6V6z" />
+            </svg>
+          </button>
+
+          <div class="btn-group" role="group" aria-label="Lejátszás vezérlése">
+            <button id="playPauseBtn" class="icon-btn icon-btn--primary" type="button" aria-label="Lejátszás / Szünet" title="Lejátszás / Szünet">
+              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none" />
+              </svg>
+              <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true" hidden>
+                <path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+
+            <button id="stopBtn" class="icon-btn" type="button" aria-label="Leállítás" title="Stop">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+          </div>
+
+          <button id="nextBtn" class="icon-btn" type="button" aria-label="Következő állomás" title="Következő">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6v12M6 6l9 6-9 6V6z" />
+            </svg>
+          </button>
+
+          <button id="reloadBtn" class="icon-btn" type="button" aria-label="Állomás újratöltése" title="Stream újratöltése">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="status" class="status"></div>
+    <div id="list" class="list"></div>
+    <audio id="audio" preload="none"></audio>
+  </div>
+
+  <script>
+    function inspectStreamUrl(url, title = "") {
+      const cleanUrl = url.split("?")[0].toLowerCase();
+      const hay = `${cleanUrl} ${title.toLowerCase()}`;
+
+      let format = "";
+      if (cleanUrl.endsWith(".m3u8") || hay.includes("hls")) format = "HLS";
+      else if (cleanUrl.endsWith(".flac") || /(?:^|[\/\W_-])flac(?:$|[\/\W_-])/.test(hay)) format = "FLAC";
+      else if (cleanUrl.endsWith(".aac") || /(?:^|[\/\W_-])(aac|he-aac|aacp)(?:$|[\/\W_-])/.test(hay)) format = "AAC";
+      else if (cleanUrl.endsWith(".ogg") || cleanUrl.endsWith(".oga") || /(?:^|[\/\W_-])ogg(?:$|[\/\W_-])/.test(hay)) format = "OGG";
+      else if (cleanUrl.endsWith(".opus") || /(?:^|[\/\W_-])opus(?:$|[\/\W_-])/.test(hay)) format = "OPUS";
+      else if (cleanUrl.endsWith(".mp3") || /(?:^|[\/\W_-])mp3(?:$|[\/\W_-])/.test(hay)) format = "MP3";
+
+      let bitrate = "";
+      const brMatch = hay.match(/(?:^|[\s_\-\/])(64|96|112|128|160|192|224|256|320)\s*(?:kbps|k\b|_+mp3|_+aac)?/i);
+      if (brMatch && format !== "FLAC") {
+        bitrate = `${brMatch[1]} kbps`;
+      }
+
+      return { format, bitrate };
+    }
+
+    function enrichStation(st) {
+      const info = inspectStreamUrl(st.url, st.name);
+      const format = st.format || info.format;
+      const bitrate = st.bitrate || info.bitrate;
+      const tech = [format, bitrate].filter(Boolean).join(" · ");
+      const group = st.group && tech && !st.group.includes(tech)
+        ? `${st.group} • ${tech}`
+        : (st.group || tech);
+
+      return {
+        ...st,
+        group,
+        format,
+        bitrate
+      };
+    }
+
+    let stations = [
+      { name: "BBC Radio 6 Music", group: "Alternative / UK", url: "http://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/nonuk/pc_hd_abr_v2/ak/bbc_6music.m3u8" },
+      { name: "radiocafé", group: "Alternative / HU", url: "https://radio.radiocafe98.hu/radiocafe98_192k" },
+      { name: "Deutschlandfunk Kultur", group: "Alternative / D", url: "https://st02.sslstream.dlf.de/dlf/02/high/aac/stream.aac" },
+      { name: "Paradise Beyond", group: "Jazz / US", url: "http://stream.radioparadise.com/beyond-320" },
+      { name: "Le Poste Parisien", group: "Eclectic / FR", url: "https://stream10.xdevel.com/audio12s976748-1798/stream/icecast.audio" },
+      { name: "SomehowJazz", group: "Jazz / US", url: "http://443-1.autopo.st/36/320K" }
+    ].map(enrichStation);
+
+    const FAV_KEY = "web_radio_favs_v1";
+    let favorites = new Set(JSON.parse(localStorage.getItem(FAV_KEY) || "[]"));
+    let filtered = [...stations];
+    let currentIndex = -1;
+    let activeStation = null;
+    let onlyFavs = false;
+
+    const audio = document.getElementById("audio");
+    const searchInput = document.getElementById("search");
+    const clearBtn = document.getElementById("clearSearch");
+    const favFilterBtn = document.getElementById("favFilterBtn");
+    const m3uInput = document.getElementById("m3uInput");
+    const prevBtn = document.getElementById("prevBtn");
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const reloadBtn = document.getElementById("reloadBtn");
+    const iconPlay = playPauseBtn.querySelector(".icon-play");
+    const iconPause = playPauseBtn.querySelector(".icon-pause");
+    const nowTitle = document.getElementById("nowTitle");
+    const nowMeta = document.getElementById("nowMeta");
+    const statusEl = document.getElementById("status");
+    const listEl = document.getElementById("list");
+
+    function saveFavs() {
+      localStorage.setItem(FAV_KEY, JSON.stringify([...favorites]));
+    }
+
+    function updateClearBtn() {
+      clearBtn.hidden = searchInput.value.length === 0;
+    }
+
+    function setPlayingUI(isPlaying) {
+      iconPlay.hidden = isPlaying;
+      iconPause.hidden = !isPlaying;
+    }
+
+    function withCacheBust(url) {
+      const sep = url.includes("?") ? "&" : "?";
+      return `${url}${sep}_t=${Date.now()}`;
+    }
+
+    function applyFilter() {
+      updateClearBtn();
+      const q = searchInput.value.trim().toLowerCase();
+      filtered = stations.filter((s) => {
+        const matchesFav = !onlyFavs || favorites.has(s.url);
+        const matchesQuery =
+          !q ||
+          s.name.toLowerCase().includes(q) ||
+          (s.group && s.group.toLowerCase().includes(q)) ||
+          (s.format && s.format.toLowerCase().includes(q)) ||
+          (s.bitrate && s.bitrate.toLowerCase().includes(q));
+        return matchesFav && matchesQuery;
+      });
+      renderList();
+    }
+
+    function startStream(st, bustCache = false) {
+      activeStation = st;
+      audio.pause();
+      audio.src = bustCache ? withCacheBust(st.url) : st.url;
+      audio.load();
+      nowTitle.textContent = st.name;
+      nowMeta.textContent = bustCache ? "Újracsatlakozás..." : (st.group || st.url);
+      audio.play()
+        .then(() => {
+          nowMeta.textContent = st.group || st.url;
+        })
+        .catch(() => {
+          nowMeta.textContent = "A stream indítása sikertelen vagy blokkolva van";
+        });
+      renderList();
+    }
+
+    function playStation(index) {
+      if (index < 0 || index >= filtered.length) return;
+      currentIndex = index;
+      startStream(filtered[index], false);
+    }
+
+    function togglePlay() {
+      if (!activeStation && filtered.length > 0) {
+        playStation(0);
+        return;
+      }
+      if (activeStation && !audio.getAttribute("src")) {
+        startStream(activeStation, true);
+        return;
+      }
+      if (audio.paused) {
+        audio.play().catch(() => {});
+      } else {
+        audio.pause();
+      }
+    }
+
+    function stopPlayback() {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      setPlayingUI(false);
+      nowMeta.textContent = activeStation ? "Leállítva" : "Készenlétben";
+    }
+
+    function reloadCurrentStream() {
+      if (!activeStation) return;
+      reloadBtn.classList.remove("spinning");
+      void reloadBtn.offsetWidth;
+      reloadBtn.classList.add("spinning");
+      startStream(activeStation, true);
+    }
+
+    function renderList() {
+      listEl.innerHTML = "";
+      statusEl.textContent = `${filtered.length} / ${stations.length} állomás`;
+
+      filtered.forEach((st, idx) => {
+        const row = document.createElement("div");
+        row.className = "station" + (activeStation && activeStation.url === st.url ? " active" : "");
+        row.addEventListener("click", () => playStation(idx));
+
+        const info = document.createElement("div");
+        info.className = "station-info";
+
+        const name = document.createElement("div");
+        name.className = "station-name";
+        name.textContent = st.name;
+
+        const tag = document.createElement("div");
+        tag.className = "station-tag";
+        tag.textContent = st.group || "";
+
+        info.append(name, tag);
+
+        const favBtn = document.createElement("button");
+        favBtn.type = "button";
+        favBtn.className = "icon-btn icon-btn--sm";
+        const isFav = favorites.has(st.url);
+        favBtn.setAttribute("aria-pressed", String(isFav));
+        favBtn.setAttribute("aria-label", isFav ? "Eltávolítás a kedvencekből" : "Hozzáadás a kedvencekhez");
+        favBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9L12 3.5z" ${isFav ? 'fill="currentColor"' : ""}/></svg>`;
+        favBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (favorites.has(st.url)) favorites.delete(st.url);
+          else favorites.add(st.url);
+          saveFavs();
+          applyFilter();
+        });
+
+        row.append(info, favBtn);
+        listEl.appendChild(row);
+      });
+    }
+
+    function parseM3U(text) {
+      const lines = text.split(/\r?\n/);
+      const parsed = [];
+      let pendingTitle = "";
+      let pendingGroup = "M3U";
+
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line) continue;
+        if (line.startsWith("#EXTINF:")) {
+          const grpMatch = line.match(/group-title="([^"]*)"/i);
+          if (grpMatch) pendingGroup = grpMatch[1] || "M3U";
+          const commaIdx = line.indexOf(",");
+          pendingTitle = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : "";
+        } else if (!line.startsWith("#")) {
+          parsed.push(enrichStation({
+            name: pendingTitle || line,
+            group: pendingGroup,
+            url: line
+          }));
+          pendingTitle = "";
+          pendingGroup = "M3U";
+        }
+      }
+      return parsed;
+    }
+
+    searchInput.addEventListener("input", applyFilter);
+    clearBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      applyFilter();
+      searchInput.focus();
+    });
+
+    favFilterBtn.addEventListener("click", () => {
+      onlyFavs = !onlyFavs;
+      favFilterBtn.setAttribute("aria-pressed", String(onlyFavs));
+      applyFilter();
+    });
+
+    playPauseBtn.addEventListener("click", togglePlay);
+    stopBtn.addEventListener("click", stopPlayback);
+    reloadBtn.addEventListener("click", reloadCurrentStream);
+    prevBtn.addEventListener("click", () => {
+      if (!filtered.length) return;
+      const nextIdx = currentIndex <= 0 ? filtered.length - 1 : currentIndex - 1;
+      playStation(nextIdx);
+    });
+    nextBtn.addEventListener("click", () => {
+      if (!filtered.length) return;
+      const nextIdx = currentIndex >= filtered.length - 1 ? 0 : currentIndex + 1;
+      playStation(nextIdx);
+    });
+
+    m3uInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      const imported = parseM3U(text);
+      if (imported.length) {
+        stations = imported;
+        currentIndex = -1;
+        applyFilter();
+        nowMeta.textContent = `Betöltve: ${file.name} (${imported.length} állomás)`;
+      }
+      m3uInput.value = "";
+    });
+
+    audio.addEventListener("playing", () => setPlayingUI(true));
+    audio.addEventListener("pause", () => setPlayingUI(false));
+    audio.addEventListener("ended", () => setPlayingUI(false));
+
+    applyFilter();
+  </script>
+</body>
+</html>
