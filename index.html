@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Web Radio Player</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%23e11d24'/%3E%3Ccircle cx='50' cy='50' r='6' fill='%23ffffff'/%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #0f1115;
@@ -31,7 +32,7 @@
       margin: 0 auto;
     }
 
-    /* Görgetéskor a tetején maradó fejléc (kereső + lejátszó vezérlők) */
+    /* Görgetéskor a tetején maradó fejléc egyetlen blokkban */
     .sticky-header {
       position: sticky;
       top: 0;
@@ -43,29 +44,109 @@
       margin-bottom: 12px;
     }
 
-    .topbar {
+    .player-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .player-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .cover-box {
+      width: 56px;
+      height: 56px;
+      flex: 0 0 56px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0b0d10;
+    }
+
+    .cover-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .now-playing {
+      min-width: 0;
+      flex: 1 1 160px;
+    }
+
+    .now-title {
+      font-weight: 600;
+      font-size: 1rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .now-meta {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-group {
+      display: inline-flex;
+      align-items: center;
+      height: 42px;
+      border-radius: 999px;
+      border: 1px solid rgba(124, 196, 255, 0.35);
+      background: rgba(255, 255, 255, 0.05);
+      overflow: hidden;
+    }
+
+    .btn-group .icon-btn {
+      width: 44px;
+      height: 100%;
+      border-radius: 0;
+      border: none;
+    }
+
+    .btn-group .icon-btn + .icon-btn {
+      border-left: 1px solid var(--border);
+    }
+
+    .filter-row {
       display: flex;
       gap: 10px;
       align-items: center;
-      flex-wrap: wrap;
-      margin-bottom: 10px;
     }
 
     .search-wrap {
-      position: relative;
-      display: flex;
-      align-items: center;
-      flex: 1 1 220px;
+      flex: 1 1 auto;
       min-width: 0;
     }
 
     #search {
       width: 100%;
       height: 38px;
-      padding: 0 36px 0 14px;
+      padding: 0 14px;
       border-radius: 999px;
       border: 1px solid var(--border);
-      background: var(--panel);
+      background: var(--bg);
       color: var(--text);
       font-size: 0.95rem;
       outline: none;
@@ -73,15 +154,6 @@
 
     #search:focus {
       border-color: var(--accent);
-    }
-
-    #clearSearch {
-      position: absolute;
-      right: 6px;
-    }
-
-    #clearSearch[hidden] {
-      display: none;
     }
 
     .icon-btn {
@@ -139,33 +211,6 @@
       height: 13px;
     }
 
-    .controls {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .btn-group {
-      display: inline-flex;
-      align-items: center;
-      height: 42px;
-      border-radius: 999px;
-      border: 1px solid rgba(124, 196, 255, 0.35);
-      background: rgba(255, 255, 255, 0.05);
-      overflow: hidden;
-    }
-
-    .btn-group .icon-btn {
-      width: 44px;
-      height: 100%;
-      border-radius: 0;
-      border: none;
-    }
-
-    .btn-group .icon-btn + .icon-btn {
-      border-left: 1px solid var(--border);
-    }
-
     @keyframes spinOnce {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
@@ -173,37 +218,6 @@
 
     .spinning svg {
       animation: spinOnce 0.55s ease;
-    }
-
-    .player-bar {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 12px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .now-playing {
-      min-width: 0;
-      flex: 1 1 200px;
-    }
-
-    .now-title {
-      font-weight: 600;
-      font-size: 1rem;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .now-meta {
-      color: var(--muted);
-      font-size: 0.85rem;
-      margin-top: 2px;
     }
 
     .list {
@@ -255,69 +269,70 @@
 <body>
   <div class="app">
     <div class="sticky-header">
-      <div class="topbar">
-        <div class="search-wrap">
-          <input id="search" type="text" placeholder="Állomás, műfaj, formátum vagy kbps..." autocomplete="off" />
-          <button id="clearSearch" class="icon-btn icon-btn--sm" type="button" aria-label="Keresés törlése" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        <button id="favFilterBtn" class="icon-btn" type="button" aria-label="Csak kedvencek" aria-pressed="false" title="Csak kedvencek">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9L12 3.5z" />
-          </svg>
-        </button>
-
-        <label class="icon-btn" for="m3uInput" title="M3U / M3U8 lista betöltése" aria-label="M3U lista betöltése">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />
-          </svg>
-        </label>
-        <input id="m3uInput" type="file" accept=".m3u,.m3u8,text/plain" hidden />
-      </div>
-
       <div class="player-bar">
-        <div class="now-playing">
-          <div id="nowTitle" class="now-title">Válassz állomást</div>
-          <div id="nowMeta" class="now-meta">Készenlétben</div>
-        </div>
-
-        <div class="controls">
-          <button id="prevBtn" class="icon-btn" type="button" aria-label="Előző állomás" title="Előző">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 6v12M18 6l-9 6 9 6V6z" />
-            </svg>
-          </button>
-
-          <div class="btn-group" role="group" aria-label="Lejátszás vezérlése">
-            <button id="playPauseBtn" class="icon-btn icon-btn--primary" type="button" aria-label="Lejátszás / Szünet" title="Lejátszás / Szünet">
-              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none" />
-              </svg>
-              <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true" hidden>
-                <path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
-
-            <button id="stopBtn" class="icon-btn" type="button" aria-label="Leállítás" title="Stop">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
+        <div class="player-top">
+          <div class="cover-box">
+            <img id="coverArt" src="" alt="Albumborító" />
           </div>
 
-          <button id="nextBtn" class="icon-btn" type="button" aria-label="Következő állomás" title="Következő">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M18 6v12M6 6l9 6-9 6V6z" />
-            </svg>
-          </button>
+          <div class="now-playing">
+            <div id="nowTitle" class="now-title">Válassz állomást</div>
+            <div id="nowMeta" class="now-meta">Készenlétben</div>
+          </div>
 
-          <button id="reloadBtn" class="icon-btn" type="button" aria-label="Állomás újratöltése" title="Stream újratöltése">
+          <div class="controls">
+            <button id="prevBtn" class="icon-btn" type="button" aria-label="Előző állomás" title="Előző">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6v12M18 6l-9 6 9 6V6z" />
+              </svg>
+            </button>
+
+            <div class="btn-group" role="group" aria-label="Lejátszás vezérlése">
+              <button id="playPauseBtn" class="icon-btn icon-btn--primary" type="button" aria-label="Lejátszás / Szünet" title="Lejátszás / Szünet">
+                <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none" />
+                </svg>
+                <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true" hidden>
+                  <path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+
+              <button id="stopBtn" class="icon-btn" type="button" aria-label="Leállítás" title="Stop">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+            </div>
+
+            <button id="nextBtn" class="icon-btn" type="button" aria-label="Következő állomás" title="Következő">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 6v12M6 6l9 6-9 6V6z" />
+              </svg>
+            </button>
+
+            <button id="reloadBtn" class="icon-btn" type="button" aria-label="Állomás újratöltése" title="Stream újratöltése">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7" />
+              </svg>
+            </button>
+
+            <label class="icon-btn" for="m3uInput" title="M3U / M3U8 lista betöltése" aria-label="M3U lista betöltése">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />
+              </svg>
+            </label>
+            <input id="m3uInput" type="file" accept=".m3u,.m3u8,text/plain" hidden />
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <div class="search-wrap">
+            <input id="search" type="search" placeholder="Állomás, műfaj, formátum vagy kbps..." autocomplete="off" />
+          </div>
+
+          <button id="favFilterBtn" class="icon-btn" type="button" aria-label="Csak kedvencek" aria-pressed="false" title="Csak kedvencek">
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7" />
+              <path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9L12 3.5z" />
             </svg>
           </button>
         </div>
@@ -330,6 +345,11 @@
   </div>
 
   <script>
+    // Alapértelmezett borító, ha az állomásnak nincs saját borítója (vagy hibára fut).
+    // Cseréld le a saját képed elérési útjára, pl.: const DEFAULT_COVER = "./borito.png";
+    const DEFAULT_COVER =
+      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23171a21'/%3E%3Ccircle cx='100' cy='100' r='78' fill='%23e11d24'/%3E%3Ccircle cx='100' cy='100' r='10' fill='%23ffffff'/%3E%3C/svg%3E";
+
     function inspectStreamUrl(url, title = "") {
       const cleanUrl = url.split("?")[0].toLowerCase();
       const hay = `${cleanUrl} ${title.toLowerCase()}`;
@@ -378,15 +398,21 @@
     ].map(enrichStation);
 
     const FAV_KEY = "web_radio_favs_v1";
-    let favorites = new Set(JSON.parse(localStorage.getItem(FAV_KEY) || "[]"));
+    let favorites = new Set();
+    try {
+      favorites = new Set(JSON.parse(localStorage.getItem(FAV_KEY) || "[]"));
+    } catch {
+      favorites = new Set();
+    }
+
     let filtered = [...stations];
     let currentIndex = -1;
     let activeStation = null;
     let onlyFavs = false;
 
     const audio = document.getElementById("audio");
+    const coverArt = document.getElementById("coverArt");
     const searchInput = document.getElementById("search");
-    const clearBtn = document.getElementById("clearSearch");
     const favFilterBtn = document.getElementById("favFilterBtn");
     const m3uInput = document.getElementById("m3uInput");
     const prevBtn = document.getElementById("prevBtn");
@@ -401,12 +427,23 @@
     const statusEl = document.getElementById("status");
     const listEl = document.getElementById("list");
 
-    function saveFavs() {
-      localStorage.setItem(FAV_KEY, JSON.stringify([...favorites]));
+    function setCover(url) {
+      const candidate = (url || "").trim();
+      coverArt.src = candidate || DEFAULT_COVER;
     }
 
-    function updateClearBtn() {
-      clearBtn.hidden = searchInput.value.length === 0;
+    coverArt.addEventListener("error", () => {
+      if (coverArt.src !== DEFAULT_COVER) {
+        coverArt.src = DEFAULT_COVER;
+      }
+    });
+
+    setCover("");
+
+    function saveFavs() {
+      try {
+        localStorage.setItem(FAV_KEY, JSON.stringify([...favorites]));
+      } catch {}
     }
 
     function setPlayingUI(isPlaying) {
@@ -420,7 +457,6 @@
     }
 
     function applyFilter() {
-      updateClearBtn();
       const q = searchInput.value.trim().toLowerCase();
       filtered = stations.filter((s) => {
         const matchesFav = !onlyFavs || favorites.has(s.url);
@@ -442,6 +478,7 @@
       audio.load();
       nowTitle.textContent = st.name;
       nowMeta.textContent = bustCache ? "Újracsatlakozás..." : (st.group || st.url);
+      setCover(st.cover || st.artwork || st.image || "");
       audio.play()
         .then(() => {
           nowMeta.textContent = st.group || st.url;
@@ -537,6 +574,7 @@
       const parsed = [];
       let pendingTitle = "";
       let pendingGroup = "M3U";
+      let pendingCover = "";
 
       for (const raw of lines) {
         const line = raw.trim();
@@ -544,27 +582,26 @@
         if (line.startsWith("#EXTINF:")) {
           const grpMatch = line.match(/group-title="([^"]*)"/i);
           if (grpMatch) pendingGroup = grpMatch[1] || "M3U";
+          const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+          if (logoMatch) pendingCover = logoMatch[1] || "";
           const commaIdx = line.indexOf(",");
           pendingTitle = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : "";
         } else if (!line.startsWith("#")) {
           parsed.push(enrichStation({
             name: pendingTitle || line,
             group: pendingGroup,
-            url: line
+            url: line,
+            cover: pendingCover
           }));
           pendingTitle = "";
           pendingGroup = "M3U";
+          pendingCover = "";
         }
       }
       return parsed;
     }
 
     searchInput.addEventListener("input", applyFilter);
-    clearBtn.addEventListener("click", () => {
-      searchInput.value = "";
-      applyFilter();
-      searchInput.focus();
-    });
 
     favFilterBtn.addEventListener("click", () => {
       onlyFavs = !onlyFavs;
